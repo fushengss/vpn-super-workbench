@@ -242,8 +242,8 @@ class Handler(BaseHTTPRequestHandler):
             elif method == "DELETE" and subscription_match:
                 admin.change_subscription("remove", {"id": subscription_match[1]})
                 result = admin.state()
-            elif method == "GET" and match and match[2] == "desktop":
-                result = admin.instances.desktop(match[1])
+            elif method in {"GET", "POST"} and match and match[2] == "desktop":
+                result = admin.instances.desktop(match[1], embedded=method == "POST")
             elif method == "POST" and match and match[2] == "actions":
                 action = self.read_json().get("action")
                 if action not in ("start", "stop", "desktop", "slim", "headless", "browser"):

@@ -408,19 +408,23 @@ async function openDesktop(instance) {
       });
     }
     if (session !== desktopSession) return;
-    const result = await api(instancePath(instance.id, '/desktop'));
+    const result = await api(instancePath(instance.id, '/desktop'), { method: 'POST' });
     if (session !== desktopSession) return;
     const url = new URL(result.url);
     if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
       throw new Error('后台返回了无效的本机桌面地址。');
     }
+    const frameUrl = new URL(result.frameUrl || url);
+    if (frameUrl.origin !== url.origin) throw new Error('后台返回了无效的内嵌桌面地址。');
     desktopPassword = result.password || '';
     byId('desktop-password-tools').hidden = !desktopPassword;
     byId('desktop-link').href = url.href;
     byId('desktop-tools').hidden = false;
-    byId('desktop-frame').src = url.href;
-    byId('desktop-frame').hidden = false;
-    setMessage('desktop-message', '');
+    const frame = byId('desktop-frame');
+    if (!result.frameUrl) frame.setAttribute('allow', "clipboard-read 'src'; clipboard-write 'src'");
+    frame.src = frameUrl.href;
+    frame.hidden = false;
+    setMessage('desktop-message', result.frameUrl ? '点进远程输入框后，可按 ⌘V 粘贴本机文字。' : '');
   } catch (error) {
     if (session === desktopSession) setMessage('desktop-message', error.message);
   }
@@ -575,7 +579,9 @@ byId('desktop-dialog').addEventListener('close', () => {
   desktopInstance = null;
   desktopPassword = '';
   byId('desktop-password').textContent = '••••••••';
-  byId('desktop-frame').removeAttribute('src');
+  const frame = byId('desktop-frame');
+  frame.removeAttribute('src');
+  frame.removeAttribute('allow');
   byId('desktop-link').removeAttribute('href');
   refresh({ silent: true });
 });

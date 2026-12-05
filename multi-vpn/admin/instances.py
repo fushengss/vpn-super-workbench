@@ -145,8 +145,8 @@ class InstanceManager:
         return info
 
     @staticmethod
-    def _desktop_url(record):
-        return f"http://127.0.0.1:{record['ports']['desktop']}/vnc.html?autoconnect=true&resize=scale"
+    def _desktop_url(record, page="vnc.html"):
+        return f"http://127.0.0.1:{record['ports']['desktop']}/{page}?autoconnect=true&resize=scale"
 
     def _recent_gateway(self, setting_line, fallback):
         try:
@@ -351,7 +351,7 @@ class InstanceManager:
             del ranges[identity]
             self._write(self.guards, ranges)
 
-    def desktop(self, identity):
+    def desktop(self, identity, *, embedded=False):
         record = self._get(identity)
         if not self._snapshot(record)["hasDesktop"]:
             raise InstanceError("登录桌面尚未就绪，请先启动或恢复桌面")
@@ -360,7 +360,32 @@ class InstanceManager:
             raise InstanceError("登录桌面已停止")
         password = next((entry.partition("=")[2] for entry in info["Config"]["Env"]
                          if entry.startswith("PASSWORD=")), "")
-        return {"url": self._desktop_url(record), "password": password}
+        result = {"url": self._desktop_url(record), "password": password}
+        if embedded and self._prepare_embedded_desktop(info["Id"]):
+            result["frameUrl"] = self._desktop_url(record, "workbench-vnc.html")
+        return result
+
+    def _prepare_embedded_desktop(self, container):
+        paste_script = (self.helper / "admin/desktop-paste.js").read_text(encoding="utf-8")
+        # Publish a separate entry point so existing containers keep their original noVNC page.
+        installed = self._docker("exec", container, "sh", "-ec", r'''
+cd /usr/local/share/novnc
+test -f app/ui.js
+grep -q '</head>' vnc.html
+if [ -f app/workbench-paste.js ] && [ vnc.html -ot workbench-vnc.html ] &&
+   [ "$(cat app/workbench-paste.js)" = "$1" ]; then
+    exit 0
+fi
+asset=$(mktemp ./app/.workbench-paste.XXXXXX)
+trap 'rm -f "$asset" "${page:-}"' EXIT
+page=$(mktemp ./.workbench-vnc.XXXXXX)
+printf '%s\n' "$1" > "$asset"
+sed 's@</head>@<script type="module" src="./app/workbench-paste.js"></script></head>@' vnc.html > "$page"
+chmod 644 "$asset" "$page"
+mv -f "$asset" app/workbench-paste.js
+mv -f "$page" workbench-vnc.html
+''', "workbench-paste", paste_script.rstrip("\n"), check=False, timeout=8)
+        return installed.returncode == 0
 
     def _validate_attached_networks(self, info, ranges):
         if info is None or not ranges:
