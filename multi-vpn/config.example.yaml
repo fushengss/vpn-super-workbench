@@ -1,0 +1,39 @@
+mixed-port: 7890
+allow-lan: true
+bind-address: '*'
+mode: rule
+log-level: info
+ipv6: false
+
+# Domain names are sent to the selected SOCKS server for VPN-side resolution.
+proxies:
+  - name: EasyConnect
+    type: socks5
+    server: easyconnect
+    port: 1080
+    udp: false
+  - name: aTrust
+    type: socks5
+    server: atrust
+    port: 1080
+    udp: false
+
+  - name: EasyConnect2
+    type: socks5
+    server: easyconnect2
+    port: 1080
+    udp: false
+
+rules:
+  # Add REAL business domains/subnets here, before the defaults below.
+  # Login server addresses are not business routing rules.
+  # - DOMAIN-SUFFIX,ec-business.example,EasyConnect
+  # - DOMAIN-SUFFIX,atrust-business.example,aTrust
+  # - IP-CIDR,10.20.0.0/16,EasyConnect,no-resolve
+  # - IP-CIDR,10.30.0.0/16,aTrust,no-resolve
+
+  # Unassigned private destinations must not accidentally take another route.
+  - IP-CIDR,10.0.0.0/8,REJECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,REJECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,REJECT,no-resolve
+  - MATCH,DIRECT

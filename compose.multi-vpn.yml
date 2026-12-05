@@ -1,0 +1,110 @@
+name: multi-vpn
+
+services:
+  easyconnect:
+    build:
+      context: ./multi-vpn
+      dockerfile: Dockerfile.browser
+      args:
+        VPN_IMAGE: hagb/docker-easyconnect:7.6.7
+    image: local/easyconnect-browser:multi-vpn
+    restart: unless-stopped
+    devices: [/dev/net/tun]
+    cap_add: [NET_ADMIN]
+    environment:
+      PASSWORD: ${EC_VNC_PASSWORD:?Run ./multi-vpn/vpn.sh init first}
+      VPN_SUBNETS: ${EC_VPN_SUBNETS:-}
+      DISABLE_PKG_VERSION_XML: "1"
+      URLWIN: "1"
+      USE_NOVNC: "1"
+      # Upstream checks for a nonempty value: even "0" enables autostart.
+      CHROMIUM: ""
+    shm_size: 512m
+    mem_limit: 1536m
+    cpus: 2.0
+    volumes:
+      - ec-data:/root
+    ports:
+      - "127.0.0.1:5901:5901"
+      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:1080:1080"
+      - "127.0.0.1:8888:8888"
+    networks: [ec-net]
+
+  easyconnect2:
+    build:
+      context: ./multi-vpn
+      dockerfile: Dockerfile.browser
+      args:
+        VPN_IMAGE: hagb/docker-easyconnect:7.6.7
+    image: local/easyconnect-browser:multi-vpn
+    restart: unless-stopped
+    devices: [/dev/net/tun]
+    cap_add: [NET_ADMIN]
+    environment:
+      PASSWORD: ${EC2_VNC_PASSWORD:?Run ./multi-vpn/vpn.sh init first}
+      VPN_SUBNETS: ${EC2_VPN_SUBNETS:-}
+      DISABLE_PKG_VERSION_XML: "1"
+      URLWIN: "1"
+      USE_NOVNC: "1"
+      CHROMIUM: ""
+    shm_size: 512m
+    mem_limit: 1536m
+    cpus: 2.0
+    volumes:
+      - ec2-data:/root
+    ports:
+      - "127.0.0.1:5903:5901"
+      - "127.0.0.1:18082:8080"
+      - "127.0.0.1:1082:1080"
+      - "127.0.0.1:8890:8888"
+    networks: [ec2-net]
+
+  atrust:
+    build:
+      context: ./multi-vpn
+      dockerfile: Dockerfile.browser
+    image: local/atrust-browser:multi-vpn
+    restart: unless-stopped
+    devices: [/dev/net/tun]
+    cap_add: [NET_ADMIN]
+    shm_size: 512m
+    mem_limit: 1536m
+    cpus: 2.0
+    sysctls:
+      net.ipv4.conf.default.route_localnet: "1"
+    environment:
+      PASSWORD: ${ATRUST_VNC_PASSWORD:?Run ./multi-vpn/vpn.sh init first}
+      VPN_SUBNETS: ${ATRUST_VPN_SUBNETS:-}
+      URLWIN: "1"
+      USE_NOVNC: "1"
+      CHROMIUM: ""
+    volumes:
+      - atrust-data:/root
+    ports:
+      - "127.0.0.1:5902:5901"
+      - "127.0.0.1:18081:8080"
+      - "127.0.0.1:1081:1080"
+      - "127.0.0.1:8889:8888"
+    networks: [atrust-net]
+
+  router:
+    image: metacubex/mihomo:latest
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on: [easyconnect, atrust, easyconnect2]
+    volumes:
+      - ./multi-vpn/config.yaml:/root/.config/mihomo/config.yaml:ro
+    ports:
+      - "127.0.0.1:17890:7890"
+    networks: [ec-net, atrust-net, ec2-net]
+
+networks:
+  ec-net:
+  ec2-net:
+  atrust-net:
+
+volumes:
+  ec-data:
+  ec2-data:
+  atrust-data:

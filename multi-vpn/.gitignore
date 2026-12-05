@@ -1,0 +1,6 @@
+.env
+config.yaml
+login-servers.txt
+host-tun.yaml
+diagnostics/
+__pycache__/

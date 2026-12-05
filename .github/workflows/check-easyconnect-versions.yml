@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository == 'docker-easyconnect/docker-easyconnect'
 
     runs-on: ubuntu-latest
 

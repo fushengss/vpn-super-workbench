@@ -1,0 +1,8 @@
+#!/bin/sh
+# The VPN desktop runs as root, like the upstream CHROMIUM entry point.
+case "${1:-}" in
+    http://*|https://*) exec chromium --no-sandbox "$@" ;;
+    atrust://browserstart|atrust://browserstart/)
+        exec /usr/share/sangfor/aTrust/aTrustTray --no-sandbox --disable-gpu --starttype browserstart ;;
+    *) exec /usr/bin/xdg-open.system "$@" ;;
+esac

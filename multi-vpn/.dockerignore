@@ -1,0 +1,6 @@
+*
+!Dockerfile.browser
+!xdg-open
+!vpn-ui.sh
+!vpn-guard.sh
+!vpn-start.sh

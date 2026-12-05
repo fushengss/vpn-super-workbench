@@ -1,4 +1,10 @@
-# docker-easyconnect
+# VPN Super Workbench
+
+在 macOS 上用一个本机控制台管理多个 Docker VPN 实例、Clash Verge IP 分流及机场订阅。支持 EasyConnect 和 aTrust。
+
+安装并启动 Docker Desktop 和 Clash Verge Rev 后，在项目目录运行 `bash multi-vpn/setup-macos.sh`。控制台地址是 [127.0.0.1:18100](http://127.0.0.1:18100/)。导入 Clash 配置、登录 VPN 与配置订阅的步骤见 [部署及使用说明](multi-vpn/README.md)。
+
+## 上游 docker-easyconnect
 
 让深信服开发的**非自由**的 VPN 软件 EasyConnect 或 aTrust 运行在 docker 中，提供 [socks5 和 http 代理](doc/usage.md#代理服务)服务和[网关](doc/usage.md#ip-forward)供宿主机连接使用。
 

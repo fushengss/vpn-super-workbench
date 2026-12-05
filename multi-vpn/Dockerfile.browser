@@ -1,0 +1,26 @@
+ARG VPN_IMAGE=hagb/docker-atrust:latest
+FROM ${VPN_IMAGE}
+
+# Keep the SSO browser and its loopback callback inside the VPN container.
+RUN printf 'deb https://deb.debian.org/debian bookworm main\ndeb https://deb.debian.org/debian-security bookworm-security main\n' > /etc/apt/sources.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends chromium xdg-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mv /usr/bin/xdg-open /usr/bin/xdg-open.system
+COPY --chmod=755 xdg-open /usr/bin/xdg-open
+COPY --chmod=755 vpn-ui.sh /usr/local/bin/vpn-ui.sh
+COPY --chmod=755 vpn-guard.sh vpn-start.sh /usr/local/bin/
+CMD ["vpn-start.sh"]
+
+# Shrink Chromium footprint: no GPU (avoids SwiftShader CPU rendering),
+# fewer renderer processes. /usr/local/bin precedes /usr/bin in PATH, so
+# start.sh's `chromium` invocation goes through this wrapper.
+RUN printf '#!/bin/sh\nexec /usr/bin/chromium --disable-gpu --disable-extensions --process-per-site --renderer-process-limit=2 --no-first-run "$@"\n' > /usr/local/bin/chromium \
+    && chmod 755 /usr/local/bin/chromium
+
+RUN if [ -x /usr/share/sangfor/aTrust/aTrustTray ]; then \
+      printf '[Desktop Entry]\nType=Application\nName=aTrust browser login\nExec=/usr/bin/xdg-open %%u\nMimeType=x-scheme-handler/atrust;\nNoDisplay=true\n' > /usr/share/applications/multi-vpn-atrust.desktop; \
+      mkdir -p /etc/xdg; \
+      printf '[Default Applications]\nx-scheme-handler/atrust=multi-vpn-atrust.desktop\n' > /etc/xdg/mimeapps.list; \
+    fi

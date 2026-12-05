@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>VPN 控制台</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>VPN 控制台<small>Clash Verge · Docker</small></span></a>
+    <nav aria-label="页面导航">
+      <a href="#instances"><span class="nav-icon nav-instance" aria-hidden="true"></span>代理实例</a>
+      <a href="#routing"><span class="nav-icon nav-routing" aria-hidden="true"></span>IP 分流</a>
+      <a href="#subscriptions"><span class="nav-icon nav-subscription" aria-hidden="true"></span>订阅</a>
+    </nav>
+    <div class="sidebar-status"><span class="dot" aria-hidden="true"></span>仅在本机运行</div>
+  </aside>
+
+  <main id="top">
+    <header class="page-header">
+      <div><h1>VPN 控制台</h1><p>管理 VPN 实例的登录、运行状态和 Clash IP 分流。</p></div>
+      <button class="button secondary" id="refresh-button" type="button">刷新状态</button>
+    </header>
+
+    <div id="notice" class="notice" aria-live="polite" hidden></div>
+
+    <div class="summary" aria-label="状态概览">
+      <div class="summary-item"><span>运行中的实例</span><strong id="running-count">—</strong><small id="instance-count">正在加载</small></div>
+      <div class="summary-item"><span>VPN 隧道</span><strong id="login-count">—</strong><small>检测到已连接的隧道</small></div>
+      <div class="summary-item summary-clash"><span>Clash Verge</span><strong id="clash-status">正在检测</strong><small id="clash-profile"></small></div>
+    </div>
+
+    <section class="panel" id="instances" aria-labelledby="instances-heading">
+      <header class="panel-header">
+        <div><h2 id="instances-heading">代理实例</h2><p>打开登录桌面可认证、查看连接状态或退出 VPN。</p></div>
+        <button class="button primary" id="add-instance" type="button" disabled><span aria-hidden="true">＋</span> 添加实例</button>
+      </header>
+      <div id="instances-body" class="instance-list"><p class="empty">正在读取实例状态…</p></div>
+    </section>
+
+    <section class="panel" id="routing" aria-labelledby="routing-heading">
+      <header class="panel-header">
+        <div><h2 id="routing-heading">IP 分流</h2><p>重叠的网段优先匹配范围更小的一条。保存后，规则会应用到 Clash。</p></div>
+        <button class="button secondary" id="add-rule" type="button" disabled><span aria-hidden="true">＋</span> 添加规则</button>
+      </header>
+      <form id="rules-form">
+        <div class="table-scroll">
+          <table class="rules-table">
+            <thead><tr><th scope="col">编号</th><th scope="col">目标 IPv4 / 网段</th><th scope="col">代理实例</th><th scope="col">操作</th></tr></thead>
+            <tbody id="rules-body"><tr><td colspan="4" class="empty">正在读取分流规则…</td></tr></tbody>
+          </table>
+        </div>
+        <footer class="panel-footer">
+          <span id="rules-hint">支持单个 IP 或 CIDR 网段，例如 192.0.2.90 或 192.0.2.0/24。</span>
+          <button class="button secondary" id="discard-rules" type="button" hidden>放弃修改</button>
+          <button class="button primary" id="save-rules" type="submit" disabled>保存并应用</button>
+        </footer>
+        <div id="rules-error" class="form-error" role="alert" hidden></div>
+      </form>
+    </section>
+    <section class="panel" id="subscriptions" aria-labelledby="subscriptions-heading">
+      <header class="panel-header">
+        <div><h2 id="subscriptions-heading">订阅</h2><p>多个订阅可以同时保留。VPN 网段仍优先走上面的 IP 分流规则。</p></div>
+        <button class="button primary" id="add-subscription" type="button" disabled><span aria-hidden="true">＋</span> 导入订阅</button>
+      </header>
+      <div id="subscriptions-body" class="subscription-list"><p class="empty">正在读取订阅…</p></div>
+      <form id="subscription-default-form" class="subscription-default">
+        <div class="subscription-default-controls">
+          <label for="subscription-default">其他流量的默认出口</label>
+          <select id="subscription-default" aria-describedby="subscription-default-current subscription-default-pending" disabled><option value="direct">直连（DIRECT）</option></select>
+          <button class="button primary" id="save-subscription-default" type="submit" disabled>应用</button>
+        </div>
+        <div class="subscription-default-status">
+          <span id="subscription-default-current">正在读取当前出口…</span>
+          <span id="subscription-default-pending" class="status-pill wait" hidden>待应用</span>
+        </div>
+        <div id="subscription-default-feedback" class="form-error" role="status" hidden></div>
+      </form>
+    </section>
+    <footer class="page-footer"><span>本机 VPN 管理</span><span id="last-refresh"></span></footer>
+  </main>
+
+  <dialog id="add-dialog" aria-labelledby="add-heading">
+    <form id="add-form">
+      <header class="dialog-header"><div><h2 id="add-heading">添加代理实例</h2><p>启动后在登录桌面中完成 VPN 认证。</p></div><button class="icon-button" type="button" data-close="add-dialog" aria-label="关闭">×</button></header>
+      <div class="dialog-body fields">
+        <label>实例名称 <input name="name" required maxlength="60" placeholder="例如：公司 VPN" autocomplete="off"></label>
+        <label>客户端<select name="kind"><option value="easyconnect">EasyConnect</option><option value="atrust">aTrust</option></select></label>
+        <label>VPN 登录地址（可选） <input name="gateway" placeholder="https://vpn.example.com:443" maxlength="512" autocomplete="off" spellcheck="false"></label>
+        <div class="form-error" id="add-error" role="alert" hidden></div>
+      </div>
+      <footer class="dialog-footer"><button class="button secondary" type="button" data-close="add-dialog">取消</button><button class="button primary" type="submit">添加并启动</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="remove-dialog" aria-labelledby="remove-heading">
+    <form id="remove-form">
+      <header class="dialog-header"><div><h2 id="remove-heading">移除代理实例</h2><p id="remove-description"></p></div><button class="icon-button" type="button" data-close="remove-dialog" aria-label="关闭">×</button></header>
+      <div class="dialog-body"><p id="remove-routes"></p><div class="form-error" id="remove-error" role="alert" hidden></div></div>
+      <footer class="dialog-footer"><button class="button secondary" type="button" data-close="remove-dialog">取消</button><button class="button danger" type="submit">确认移除</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="subscription-dialog" aria-labelledby="subscription-heading">
+    <form id="subscription-form">
+      <header class="dialog-header"><div><h2 id="subscription-heading">导入订阅</h2><p>粘贴机场提供的 Clash 订阅链接。</p></div><button class="icon-button" type="button" data-close="subscription-dialog" aria-label="关闭">×</button></header>
+      <div class="dialog-body fields">
+        <label>订阅名称 <input name="name" required maxlength="60" placeholder="例如：常用订阅" autocomplete="off"></label>
+        <label>订阅链接 <input type="password" name="url" required maxlength="8192" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <div class="form-error" id="subscription-error" role="alert" hidden></div>
+      </div>
+      <footer class="dialog-footer"><button class="button secondary" type="button" data-close="subscription-dialog">取消</button><button class="button primary" type="submit">导入</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="remove-subscription-dialog" aria-labelledby="remove-subscription-heading">
+    <form id="remove-subscription-form">
+      <header class="dialog-header"><div><h2 id="remove-subscription-heading">移除订阅</h2><p id="remove-subscription-description"></p></div><button class="icon-button" type="button" data-close="remove-subscription-dialog" aria-label="关闭">×</button></header>
+      <div class="dialog-body"><p>该订阅将从可选出口移除。</p><div class="form-error" id="remove-subscription-error" role="alert" hidden></div></div>
+      <footer class="dialog-footer"><button class="button secondary" type="button" data-close="remove-subscription-dialog">取消</button><button class="button danger" type="submit">确认移除</button></footer>
+    </form>
+  </dialog>
+
+  <dialog id="desktop-dialog" class="desktop-dialog" aria-labelledby="desktop-heading">
+    <header class="dialog-header"><div><h2 id="desktop-heading">登录桌面</h2><p id="desktop-gateway"></p></div><button class="icon-button" type="button" data-close="desktop-dialog" aria-label="关闭">×</button></header>
+    <div id="desktop-tools" class="desktop-tools" hidden>
+      <div class="desktop-password" id="desktop-password-tools"><span>桌面密码</span><code id="desktop-password">••••••••</code><button class="button small secondary" id="show-password" type="button">显示</button><button class="button small secondary" id="copy-password" type="button">复制</button></div>
+      <button class="button small secondary" id="launch-browser" type="button" data-operation="true">启动登录浏览器</button>
+      <a id="desktop-link" class="button small secondary" target="_blank" rel="noopener noreferrer">在新标签页打开 ↗</a>
+    </div>
+    <p id="desktop-message" role="status" class="desktop-message">正在打开登录桌面…</p>
+    <iframe id="desktop-frame" title="VPN 登录桌面" referrerpolicy="no-referrer" hidden></iframe>
+  </dialog>
+</body>
+</html>
