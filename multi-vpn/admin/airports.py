@@ -15,6 +15,8 @@ DOCKER_DIRECT = ["PROCESS-NAME,com.docker.backend,DIRECT", "PROCESS-NAME,vpnkit,
 HEALTH_URL = "https://www.gstatic.com/generate_204"
 NON_PROXY_TYPES = {"direct", "reject", "pass"}
 PROXY_GROUP_EXCLUSIONS = "|".join(sorted(NON_PROXY_TYPES))
+# Setting an explicit filter replaces Mihomo's defaults for OS connectivity checks.
+DEFAULT_FAKE_IP_FILTER = ("dns.msftnsci.com", "www.msftnsci.com", "www.msftconnecttest.com")
 
 
 def provider_name(entry):
@@ -36,25 +38,100 @@ def selected_entry(subscriptions):
     return next((entry for entry in subscriptions["entries"] if entry["id"] == subscriptions["default"]), None)
 
 
-def gateway_rules(instances):
-    rules = []
+def _gateways(instances):
+    gateways = []
     for instance in instances:
+        gateway = instance.get("gateway") or ""
         try:
-            host = urlsplit(instance.get("gateway") or "").hostname
+            parsed = urlsplit(gateway if "://" in gateway else f"//{gateway}")
+            host = (parsed.hostname or "").removesuffix(".")
         except ValueError:
             continue
         if not host:
             continue
         try:
-            address = ip_address(host)
+            gateways.append(ip_address(host))
         except ValueError:
-            if re.fullmatch(r"[\w.-]+", host, flags=re.ASCII):
-                rules.append(f"DOMAIN,{host},DIRECT")
+            try:
+                host = host.encode("idna").decode("ascii").lower()
+            except UnicodeError:
+                continue
+            if re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", host, flags=re.ASCII):
+                gateways.append(host)
+    return list(dict.fromkeys(gateways))
+
+
+def gateway_rules(instances):
+    rules = []
+    for host in _gateways(instances):
+        if isinstance(host, str):
+            rules.append(f"DOMAIN,{host},DIRECT")
             continue
-        kind = "IP-CIDR" if address.version == 4 else "IP-CIDR6"
-        rules.append(f"{kind},{ip_network(address)},DIRECT,no-resolve")
+        kind = "IP-CIDR" if host.version == 4 else "IP-CIDR6"
+        rules.append(f"{kind},{ip_network(host)},DIRECT,no-resolve")
     rules.extend(f"IP-CIDR,{cidr},DIRECT,no-resolve" for cidr in LOCAL_NETWORKS)
     return list(dict.fromkeys(rules + DOCKER_DIRECT))
+
+
+def gateway_domains(instances):
+    return [host for host in _gateways(instances) if isinstance(host, str)]
+
+
+def _fake_ip_whitelist_rules(config, patterns, fallback):
+    """Keep Mihomo's domain wildcard matching when adding an ordered exception."""
+    rules, domains = [], []
+    for pattern in patterns:
+        kind, _, names = pattern.partition(":")
+        if kind.lower() in {"geosite", "rule-set"} and names:
+            rules.extend(f"{kind.upper()},{name},fake-ip" for name in names.split(","))
+        else:
+            domains.append(pattern)
+    # In whitelist mode Mihomo also matches fallback addresses when they can be
+    # DNS labels. Other fallback transports have a port or URL in their address.
+    for server in fallback:
+        scheme, _, address = server.partition("://")
+        if scheme == "rcode":
+            domains.append(urlsplit(server).netloc)
+        elif scheme == "dhcp" and re.fullmatch(r"[\w-]+", address, flags=re.ASCII) and address != "system":
+            domains.append(address)
+    if domains:
+        providers = dict(config.get("rule-providers") or {})
+        name = "vpn-admin-fake-ip-whitelist"
+        while name in providers:
+            name += "-"
+        providers[name] = {"type": "inline", "behavior": "domain", "payload": domains}
+        config["rule-providers"] = providers
+        rules.append(f"RULE-SET,{name},fake-ip")
+    return rules + ["MATCH,real-ip"]
+
+
+def add_gateway_dns_exceptions(config, domains):
+    if not domains:
+        return config
+    current = config.get("dns") or {}
+    if current.get("enhanced-mode") not in (None, "fake-ip"):
+        return config
+    mode = current.get("fake-ip-filter-mode", "blacklist")
+    filters = current.get("fake-ip-filter", DEFAULT_FAKE_IP_FILTER if mode != "rule" else ()) or ()
+    result = dict(config)
+    if mode == "blacklist":
+        existing = {entry.lower().rstrip(".") for entry in filters}
+        updated = list(filters) + [domain for domain in domains if domain not in existing]
+    elif mode in {"rule", "whitelist"}:
+        rules = filters
+        if mode == "whitelist":
+            fallback = current.get("fallback") or ()
+            if not filters and not fallback:
+                return config
+            rules = _fake_ip_whitelist_rules(result, filters, fallback)
+        exceptions = [f"DOMAIN,{domain},real-ip" for domain in domains]
+        updated = exceptions + [rule for rule in rules if rule not in exceptions]
+    else:
+        return config
+    result["dns"] = {**current, "fake-ip-filter": updated}
+    if mode == "whitelist":
+        result["dns"]["fake-ip-filter-mode"] = "rule"
+    return result
 
 
 def overlay(document, subscriptions, instances):

@@ -26,7 +26,7 @@ bash multi-vpn/setup-macos.sh
 后台运行在 `http://127.0.0.1:18100/`，需要 Docker 和 Clash Verge。手动启动可执行 `python3 multi-vpn/admin/server.py`。
 
 - **实例**列表接入已有的 `easyconnect`、`atrust` 和 `easyconnect2`。新增实例会复用已安装的镜像，分配独立的本机端口、网络和数据卷。删除实例会移除对应分流规则并保留登录数据卷。
-- **登录桌面**可以打开实例的 noVNC、查看桌面密码，以及在客户端中登录或退出。页面根据已下发的隧道路由显示连接状态，业务可达性取决于 VPN 授权和目标端口。
+- **登录桌面**可以打开实例的 noVNC、查看桌面密码，以及在客户端中登录或退出。选中 `host-tun.yaml` 后，打开登录桌面或保存分流配置时，后台会把已登记的登录网关域名加入 Fake-IP 例外，避免 VPN 客户端连接网关时绕回自身隧道。页面根据已下发的隧道路由显示连接状态，业务可达性取决于 VPN 授权和目标端口。
 - **IP 分流**接受 IPv4 地址和 CIDR，单个 IP 按 `/32` 保存。保存后会更新专用 `host-tun.yaml` 和运行中的 Clash，保持规则模式和 TUN。编辑时请在 Clash Verge 选中 `host-tun.yaml`。
 - **机场订阅**读取 Clash Verge 已有订阅，也可粘贴新的 HTTP/HTTPS 节点订阅链接。每个来源拥有自己的节点组，节点前缀按来源区分，Mihomo 定期刷新。后台汇总节点并统一决定分流。已有订阅的原始配置仍可在 Clash Verge 中单独选用。
 - **默认出口**决定没有命中 VPN IP 规则的流量走向。选直连时仅由 TUN 接管配置的 VPN 网段。选机场后，TUN 接管普通流量，VPN IP 规则优先，本地网段和 VPN 登录网关保持直连。可在 Clash Verge 的代理页为各机场选择节点。

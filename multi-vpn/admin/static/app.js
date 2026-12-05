@@ -424,7 +424,8 @@ async function openDesktop(instance) {
     if (!result.frameUrl) frame.setAttribute('allow', "clipboard-read 'src'; clipboard-write 'src'");
     frame.src = frameUrl.href;
     frame.hidden = false;
-    setMessage('desktop-message', result.frameUrl ? '点进远程输入框后，可按 ⌘V 粘贴本机文字。' : '');
+    const pasteHint = result.frameUrl ? '点进远程输入框后，可按 ⌘V 粘贴本机文字。' : '';
+    setMessage('desktop-message', result.dnsWarning ? `网关 DNS 例外同步失败。${result.dnsWarning} ${pasteHint}`.trim() : pasteHint);
   } catch (error) {
     if (session === desktopSession) setMessage('desktop-message', error.message);
   }

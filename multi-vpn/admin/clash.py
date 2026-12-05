@@ -325,11 +325,39 @@ def apply(instances, rules, previous_instances=None, *, subscriptions=None, requ
     old_names = {_proxy_name(i) for i in (previous_instances or instances)}
     try:
         profile, selected = _profile()
-        core = _mihomo()
     except (OSError, TypeError, ValueError) as exc:
         raise ClashError("无法读取 Clash Verge 配置。") from exc
     if not selected:
         raise ClashError(f"请先在 Clash Verge 中选中 {PROFILE_NAME}。")
+    domains = airports.gateway_domains(instances)
+
+    def update(document):
+        document = _updated(document, instances, old_names, rules)
+        document = airports.overlay(document, subscriptions, instances)
+        return airports.add_gateway_dns_exceptions(document, domains)
+
+    def verify(config):
+        _verify(config, instances, rules, subscriptions, required_provider)
+
+    _write_configs(profile, update, subscriptions=subscriptions, verify=verify)
+    return rules
+
+
+def sync_gateway_dns(instances):
+    domains = airports.gateway_domains(instances)
+    if not domains:
+        return
+    try:
+        profile, selected = _profile()
+    except (FileNotFoundError, ClashError):
+        return
+    except OSError as exc:
+        raise ClashError("无法读取 Clash Verge 配置。") from exc
+    if selected:
+        _write_configs(profile, lambda document: airports.add_gateway_dns_exceptions(document, domains))
+
+
+def _write_configs(profile, update, *, subscriptions=None, verify=None):
     runtime = CLASH_DIR / "clash-verge.yaml"
     # The active generated file keeps Verge's merged preferences; the profile
     # supplies the same routes when the application regenerates that file.
@@ -341,26 +369,39 @@ def apply(instances, rules, previous_instances=None, *, subscriptions=None, requ
     tempfiles = {}
     replaced = []
     reload_attempted = False
+    core = None
     try:
-        _seed_airports(subscriptions)
+        if subscriptions is not None:
+            _seed_airports(subscriptions)
         for path in paths:
             data = path.read_bytes()
-            before[path] = data, stat.S_IMODE(path.stat().st_mode)
-            document = _updated(_decode(data), instances, old_names, rules)
-            after[path] = _encode(airports.overlay(document, subscriptions, instances))
-            mode = before[path][1] & 0o700 if subscriptions["entries"] else before[path][1]
+            mode = stat.S_IMODE(path.stat().st_mode)
+            before[path] = data, mode
+            document = _decode(data)
+            updated = update(document)
+            if verify is None and updated == document:
+                continue
+            if core is None:
+                core = _mihomo()
+            after[path] = _encode(updated)
+            if subscriptions and subscriptions["entries"]:
+                mode &= 0o700
             tempfiles[path] = _temp_file(path, after[path], mode)
             _check(core, tempfiles[path])
+        if not tempfiles:
+            return
         config = _decode(before[runtime][0])
         controller(config, "/configs")
         if _profile() != (profile, True) or any(path.read_bytes() != before[path][0] for path in paths):
             raise ClashError("Clash 配置在保存期间发生了变化，请刷新页面后重试。")
-        for path in paths:
-            os.replace(tempfiles[path], path)
+        for path, temporary in tempfiles.items():
+            os.replace(temporary, path)
             replaced.append(path)
-        reload_attempted = True
-        controller(config, "/configs?force=true", "PUT", {"path": str(runtime)})
-        _verify(config, instances, rules, subscriptions, required_provider)
+        if runtime in replaced:
+            reload_attempted = True
+            controller(config, "/configs?force=true", "PUT", {"path": str(runtime)})
+        if verify is not None:
+            verify(config)
     except (OSError, TypeError, ValueError, ClashError) as exc:
         rollback_failed = False
         for path in reversed(replaced):
@@ -388,4 +429,3 @@ def apply(instances, rules, previous_instances=None, *, subscriptions=None, requ
     finally:
         for temp in tempfiles.values():
             temp.unlink(missing_ok=True)
-    return rules

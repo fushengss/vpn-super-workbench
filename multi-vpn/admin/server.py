@@ -84,6 +84,15 @@ class Admin:
         self.subscriptions = SubscriptionStore(state_dir)
         self.lock = threading.RLock()
 
+    def desktop(self, identity, *, embedded=False):
+        result = self.instances.desktop(identity, embedded=embedded)
+        if embedded:
+            try:
+                clash.sync_gateway_dns(self.instances.list_instances())
+            except (clash.ClashError, InstanceError) as error:
+                result["dnsWarning"] = str(error)
+        return result
+
     def state(self):
         instances = self.instances.list_instances()
         subscriptions = self.subscriptions.snapshot()
@@ -243,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
                 admin.change_subscription("remove", {"id": subscription_match[1]})
                 result = admin.state()
             elif method in {"GET", "POST"} and match and match[2] == "desktop":
-                result = admin.instances.desktop(match[1], embedded=method == "POST")
+                result = admin.desktop(match[1], embedded=method == "POST")
             elif method == "POST" and match and match[2] == "actions":
                 action = self.read_json().get("action")
                 if action not in ("start", "stop", "desktop", "slim", "headless", "browser"):
