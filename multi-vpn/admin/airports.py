@@ -12,6 +12,7 @@ GROUP_PREFIX = "机场 · "
 DIRECT_ONLY = {"entries": [], "default": "direct"}
 LOCAL_NETWORKS = ("10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16")
 DOCKER_DIRECT = ["PROCESS-NAME,com.docker.backend,DIRECT", "PROCESS-NAME,vpnkit,DIRECT"]
+MAINLAND_DIRECT = ("GEOSITE,CN,DIRECT", "GEOIP,CN,DIRECT")
 HEALTH_URL = "https://www.gstatic.com/generate_204"
 NON_PROXY_TYPES = {"direct", "reject", "pass"}
 PROXY_GROUP_EXCLUSIONS = "|".join(sorted(NON_PROXY_TYPES))
@@ -177,6 +178,8 @@ def overlay(document, subscriptions, instances):
     previous_matches = {f"MATCH,{name}" for name in old_groups}
     previous_selected = any(rule in previous_matches for rule in config.get("rules", []))
     bypass = gateway_rules(instances)
+    if selected:
+        bypass.extend(MAINLAND_DIRECT)
     kept = [rule for rule in config.get("rules", []) if rule not in bypass and rule not in previous_matches]
     match = next((index for index, rule in enumerate(kept) if isinstance(rule, str) and rule.upper().startswith("MATCH,")), len(kept))
     if selected:

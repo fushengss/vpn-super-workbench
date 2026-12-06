@@ -29,7 +29,7 @@ bash multi-vpn/setup-macos.sh
 - **登录桌面**可以打开实例的 noVNC、查看桌面密码，以及在客户端中登录或退出。选中 `host-tun.yaml` 后，打开登录桌面或保存分流配置时，后台会把已登记的登录网关域名加入 Fake-IP 例外，避免 VPN 客户端连接网关时绕回自身隧道。页面根据已下发的隧道路由显示连接状态，业务可达性取决于 VPN 授权和目标端口。
 - **IP 分流**接受 IPv4 地址和 CIDR，单个 IP 按 `/32` 保存。保存后会更新专用 `host-tun.yaml` 和运行中的 Clash，保持规则模式和 TUN。编辑时请在 Clash Verge 选中 `host-tun.yaml`。
 - **机场订阅**读取 Clash Verge 已有订阅，也可粘贴新的 HTTP/HTTPS 节点订阅链接。每个来源拥有自己的节点组，节点前缀按来源区分，Mihomo 定期刷新。后台汇总节点并统一决定分流。已有订阅的原始配置仍可在 Clash Verge 中单独选用。
-- **默认出口**决定没有命中 VPN IP 规则的流量走向。选直连时仅由 TUN 接管配置的 VPN 网段。选机场后，TUN 接管普通流量，VPN IP 规则优先，本地网段和 VPN 登录网关保持直连。可在 Clash Verge 的代理页为各机场选择节点。
+- **默认出口**决定没有命中 VPN IP 规则的流量走向。选直连时仅由 TUN 接管配置的 VPN 网段。选机场后，VPN IP 规则优先，中国大陆域名与 IP、本地网段和 VPN 登录网关直连，其他流量走已选机场。可在 Clash Verge 的代理页为各机场选择节点。
 
 VPN 账号、密码和验证码仅在对应客户端输入。后台状态保存在 `~/Library/Application Support/Multi VPN Admin`。如果在后台以外重建了已有容器，请重新保存分流规则，让后台把当前网段的出口保护写入新容器。
 
